@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>線上預約</title>
+<style>
+  :root { --bg:#f6f7f5; --card:#fff; --ink:#1f2a27; --sub:#5d6b66; --line:#e3e7e4; --pri:#2e7d6b; --pri-bg:#e6f3ef; --err:#b3261e; --err-bg:#fdecea; --warn:#8a5a00; --warn-bg:#fff4dc; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; }
+  .wrap { max-width:560px; margin:0 auto; padding:16px 16px 40px; }
+  h1 { font-size:20px; margin:4px 0 12px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:0 0 12px; }
+  .sub { color:var(--sub); font-size:14px; }
+  .msg { border-radius:10px; padding:12px; margin:0 0 12px; white-space:pre-line; }
+  .msg.err { background:var(--err-bg); color:var(--err); }
+  .msg.ok { background:var(--pri-bg); color:var(--pri); }
+  .msg.warn { background:var(--warn-bg); color:var(--warn); }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:14px; font-size:16px; font-weight:600; background:var(--pri); color:#fff; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--pri); border:1.5px solid var(--pri); }
+  .btn.small { display:inline-block; width:auto; padding:8px 14px; font-size:14px; }
+  .btn.danger { background:#fff; color:var(--err); border:1.5px solid var(--err); }
+  .btn[disabled] { opacity:.5; }
+  .link { background:none; border:0; color:var(--pri); font-size:15px; padding:6px 0; cursor:pointer; }
+  label.opt { display:flex; gap:10px; align-items:flex-start; padding:12px; border:1.5px solid var(--line); border-radius:12px; margin:0 0 8px; cursor:pointer; }
+  label.opt.on { border-color:var(--pri); background:var(--pri-bg); }
+  label.opt input { margin-top:4px; width:20px; height:20px; flex:none; }
+  label.opt .min { color:var(--sub); font-size:14px; }
+  .field { margin:0 0 12px; }
+  .field label { display:block; font-size:14px; color:var(--sub); margin:0 0 4px; }
+  .field input { width:100%; font-size:16px; padding:12px; border:1.5px solid var(--line); border-radius:10px; background:#fff; }
+  .day { margin:0 0 14px; }
+  .day b { display:block; margin:0 0 6px; }
+  .times { display:flex; flex-wrap:wrap; gap:8px; }
+  .times button { border:1.5px solid var(--pri); background:#fff; color:var(--pri); border-radius:10px; padding:8px 12px; font-size:15px; min-width:72px; cursor:pointer; }
+  .bk { border-top:1px solid var(--line); padding:12px 0 0; margin:12px 0 0; }
+  .bk:first-of-type { border-top:0; margin-top:0; padding-top:0; }
+  .row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .spin { display:inline-block; width:16px; height:16px; border:2px solid var(--pri); border-right-color:transparent; border-radius:50%; animation:r .8s linear infinite; vertical-align:-3px; margin-right:6px; }
+  @keyframes r { to { transform:rotate(360deg); } }
+  .sum { background:var(--pri-bg); border-radius:10px; padding:12px; margin:0 0 12px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="card"><span class="spin"></span>載入中…</div></div>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+var LIFF_ID = '2013086256-R2lkzMgR';
+var API_URL = 'https://script.google.com/macros/s/AKfycbyx9lEb5bGAmXKeX4OMc_q0kZQqG6xqCUMveMyeBkUVmZFTQMpH6k1FCV64jnBjUK-A/exec';
+var S = { view: 'loading', me: null, sel: [], withIV: false, slots: null, pick: null, replace: null, busy: '', err: '', done: '', more: false };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function api(action, data) {
+  var body = Object.assign({}, data || {}, { action: action, idToken: liff.getIDToken() });
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || '發生錯誤'); return j; });
+}
+function fail(e) { S.busy = ''; S.err = (e && e.message) || String(e); render(); window.scrollTo(0, 0); }
+
+liff.init({ liffId: LIFF_ID }).then(function () {
+  if (!liff.isLoggedIn()) { liff.login(); return; }
+  return api('me').then(function (j) { S.me = j; S.view = j.profile ? 'home' : 'register'; render(); });
+}).catch(fail);
+
+function render() {
+  var h = '';
+  if (S.err) h += '<div class="msg err">' + esc(S.err) + '</div>';
+  if (S.busy) h += '<div class="card"><span class="spin"></span>' + esc(S.busy) + '</div>';
+  else if (!S.me) h += S.err ? '' : '<div class="card"><span class="spin"></span>載入中…</div>';
+  else h += ({ register: vRegister, home: vHome, items: vItems, slots: vSlots, done: vDone })[S.view]();
+  if (S.me && S.me.testMode) h = '<div class="msg warn">🧪 測試模式：只有測試名單的人能預約，日曆標題會加【測試】。</div>' + h;
+  $('app').innerHTML = h;
+}
+
+// ---------- 第一次使用：填資料 ----------
+function vRegister() {
+  return '<h1>第一次線上預約</h1><div class="card"><div class="sub" style="margin-bottom:12px">請填寫以下資料，之後就不用再填。資料只用於診所預約。</div>' +
+    '<div class="field"><label for="nm">姓名</label><input id="nm" autocomplete="name" maxlength="20"></div>' +
+    '<div class="field"><label for="bd">生日</label><input id="bd" type="date" max="' + new Date().toISOString().slice(0, 10) + '"></div>' +
+    '<div class="field"><label for="ph">手機</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0912345678"></div>' +
+    '<button class="btn" onclick="doRegister()">下一步</button></div>';
+}
+function doRegister() {
+  var d = { name: $('nm').value.trim(), birthday: $('bd').value, phone: $('ph').value.trim() };
+  if (!d.name || !d.birthday || !d.phone) { S.err = '姓名、生日、手機都要填喔'; render(); return; }
+  S.err = ''; S.busy = '儲存中…'; render();
+  api('register', d).then(function (j) { S.me = j; S.busy = ''; S.view = 'home'; render(); }).catch(fail);
+}
+
+// ---------- 首頁：我的預約 ----------
+function vHome() {
+  var m = S.me, bks = m.bookings || [];
+  var list = bks.length ? bks.map(function (b) {
+    return '<div class="bk"><b>' + esc(b.label) + '</b><div class="sub">' + esc(b.text) + '</div>' +
+      (b.canChange ? '<div class="row"><button class="btn ghost small" onclick="startChange(\'' + b.id + '\')">改時間</button>' +
+        '<button class="btn danger small" onclick="doCancel(\'' + b.id + '\')">取消預約</button></div>'
+        : '<div class="sub" style="margin-top:4px">預約當天要更改，請直接回覆 LINE 訊息</div>') + '</div>';
+  }).join('') : '<div class="sub">目前沒有線上預約</div>';
+  return '<h1>' + esc(m.profile.name) + ' 您好</h1>' +
+    (S.done ? '<div class="msg ok">' + esc(S.done) + '</div>' : '') +
+    '<button class="btn" onclick="startNew()" style="margin-bottom:12px">＋ 預約陳怡誠醫師</button>' +
+    '<div class="card"><h2>我的線上預約</h2>' + list + '</div>' +
+    '<div class="sub">・可預約未來 ' + m.days + ' 天內的時段。<br>・取消或改時間請在預約日前一天以前操作；當天請直接回覆 LINE。<br>・在櫃台或電話約的預約不會顯示在這裡。</div>';
+}
+function startNew() { S.replace = null; S.sel = []; S.withIV = false; S.done = ''; S.err = ''; S.view = 'items'; render(); window.scrollTo(0, 0); }
+function startChange(id) {
+  var b = S.me.bookings.filter(function (x) { return x.id === id; })[0]; if (!b) return;
+  S.replace = b; S.sel = b.items.slice(); S.withIV = b.withIV; S.done = ''; S.err = ''; loadSlots();
+}
+function doCancel(id) {
+  var b = S.me.bookings.filter(function (x) { return x.id === id; })[0];
+  if (!b || !confirm('確定取消 ' + b.label + ' 的預約嗎？')) return;
+  S.err = ''; S.busy = '取消中…'; render();
+  api('cancel', { id: id }).then(function (j) { S.me.bookings = j.bookings; S.busy = ''; S.done = '已取消 ' + b.label + ' 的預約'; S.view = 'home'; render(); }).catch(fail);
+}
+
+// ---------- 選項目 ----------
+function vItems() {
+  var its = S.me.items, has = function (k) { return S.sel.indexOf(k) >= 0; };
+  var opt = function (it) {
+    return '<label class="opt' + (has(it.key) ? ' on' : '') + '"><input type="checkbox"' + (has(it.key) ? ' checked' : '') + ' onchange="toggle(\'' + it.key + '\')">' +
+      '<span>' + esc(it.label) + '<br><span class="min">約 ' + it.min + ' 分鐘</span></span></label>';
+  };
+  var g = function (name) { return its.filter(function (i) { return i.group === name; }).map(opt).join(''); };
+  var iv = has('iv') ? '<label class="opt' + (S.withIV ? ' on' : '') + '" style="margin-left:24px"><input type="checkbox"' + (S.withIV ? ' checked' : '') + ' onchange="S.withIV=this.checked;render()">' +
+    '<span>看完接著打點滴<br><span class="min">約 ' + S.me.ivMin + ' 分鐘（已有處方或醫師當天開立）</span></span></label>' : '';
+  var tot = total();
+  return '<button class="link" onclick="S.view=\'home\';S.err=\'\';render()">← 返回</button><h1>選擇預約項目</h1>' +
+    '<div class="card"><h2>到診所看診</h2><div class="sub" style="margin-bottom:8px">可以複選，時間會相加</div>' + its.filter(function (i) { return i.group === 'visit'; }).map(function (it) { return opt(it) + (it.key === 'iv' ? iv : ''); }).join('') + '</div>' +
+    '<div class="card"><h2>視訊</h2>' + g('video') + '</div>' +
+    '<div class="card"><h2>第一次來診所</h2>' + g('new') + '</div>' +
+    '<button class="btn" onclick="loadSlots()"' + (S.sel.length ? '' : ' disabled') + '>' + (S.sel.length ? '查看可預約時間（醫師約 ' + tot + ' 分鐘' + (S.withIV && has('iv') ? '＋點滴' : '') + '）' : '請先選擇項目') + '</button>';
+}
+function total() { return S.sel.reduce(function (a, k) { var it = S.me.items.filter(function (i) { return i.key === k; })[0]; return a + (it ? it.min : 0); }, 0); }
+function toggle(k) {
+  var it = S.me.items.filter(function (i) { return i.key === k; })[0];
+  var on = S.sel.indexOf(k) >= 0;
+  if (on) S.sel = S.sel.filter(function (x) { return x !== k; });
+  else if (it.group !== 'visit') S.sel = [k];   // 視訊、初診單獨預約
+  else S.sel = S.sel.filter(function (x) { var i = S.me.items.filter(function (y) { return y.key === x; })[0]; return i.group === 'visit'; }).concat(k);
+  if (S.sel.indexOf('iv') < 0) S.withIV = false;
+  render();
+}
+
+// ---------- 選時間 ----------
+function loadSlots(keepErr) {
+  S.err = keepErr || ''; S.busy = '正在查詢可預約的時間…'; S.more = false; render(); window.scrollTo(0, 0);
+  api('slots', { items: S.sel, withIV: S.withIV, replaceId: S.replace ? S.replace.id : '' })
+    .then(function (j) { S.slots = j; S.busy = ''; S.view = 'slots'; render(); }).catch(fail);
+}
+function vSlots() {
+  var j = S.slots, days = S.more ? j.days : j.days.slice(0, 7);
+  var body = days.length ? days.map(function (d, di) {
+    return '<div class="day"><b>' + esc(d.label) + '</b><div class="times">' + d.times.map(function (t, ti) {
+      return '<button onclick="choose(' + di + ',' + ti + ')">' + esc(t) + '</button>'; }).join('') + '</div></div>';
+  }).join('') : '<div class="msg warn">未來 ' + S.me.days + ' 天內沒有可以預約的時段了。請直接回覆 LINE，我們幫您安排。</div>';
+  return '<button class="link" onclick="back()">← 重新選項目</button>' +
+    '<h1>' + (S.replace ? '改時間' : '選擇時間') + '</h1>' +
+    '<div class="sum">' + esc(j.labels.join('、')) + '<br><span class="sub">醫師約 ' + j.dur + ' 分鐘' + (j.withIV ? '，接著打點滴約 ' + S.me.ivMin + ' 分鐘' : '') + '</span></div>' +
+    (S.replace ? '<div class="msg warn">原本的 ' + esc(S.replace.label) + ' 會在改約成功後自動取消</div>' : '') +
+    '<div class="card">' + body + (j.days.length > 7 && !S.more ? '<button class="btn ghost" onclick="S.more=true;render()">顯示更多日期</button>' : '') + '</div>';
+}
+function back() { S.view = S.replace ? 'home' : 'items'; S.replace = S.replace ? null : S.replace; S.err = ''; render(); }
+function choose(di, ti) {
+  var d = (S.more ? S.slots.days : S.slots.days.slice(0, 7))[di], t = d.times[ti];
+  var txt = d.label + ' ' + t + '\n' + S.slots.labels.join('、');
+  if (!confirm((S.replace ? '改約到：\n' : '確定預約：\n') + txt)) return;
+  S.err = ''; S.busy = '預約中…'; render();
+  api('book', { items: S.sel, withIV: S.withIV, date: d.date, time: t, replaceId: S.replace ? S.replace.id : '' })
+    .then(function (j) { S.me.bookings = j.bookings; S.busy = ''; S.done = j.message; S.replace = null; S.view = 'done'; render(); window.scrollTo(0, 0); })
+    .catch(function (e) { var m = (e && e.message) || String(e); if (/約走/.test(m)) loadSlots(m); else fail(e); });
+}
+
+// ---------- 完成 ----------
+function vDone() {
+  return '<h1>✅ 預約完成</h1><div class="msg ok">' + esc(S.done) + '</div>' +
+    '<div class="sub" style="margin-bottom:12px">LINE 也會收到一則確認訊息，預約前 2 天會再提醒您。</div>' +
+    '<button class="btn" onclick="liff.closeWindow()">關閉</button>' +
+    '<button class="btn ghost" style="margin-top:8px" onclick="S.done=\'\';S.view=\'home\';render()">查看我的預約</button>';
+}
+</script>
+</body>
+</html>
