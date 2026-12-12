@@ -129,9 +129,9 @@ function vItems() {
     '<span>看完接著打點滴<br><span class="min">約 ' + S.me.ivMin + ' 分鐘（已有處方或醫師當天開立）</span></span></label>' : '';
   var tot = total();
   return '<button class="link" onclick="S.view=\'home\';S.err=\'\';render()">← 返回</button><h1>選擇預約項目</h1>' +
+    '<div class="card"><h2>第一次來診所</h2>' + g('new') + '</div>' +
     '<div class="card"><h2>到診所看診</h2><div class="sub" style="margin-bottom:8px">可以複選，時間會相加</div>' + its.filter(function (i) { return i.group === 'visit'; }).map(function (it) { return opt(it) + (it.key === 'iv' ? iv : ''); }).join('') + '</div>' +
     '<div class="card"><h2>視訊</h2>' + g('video') + '</div>' +
-    '<div class="card"><h2>第一次來診所</h2>' + g('new') + '</div>' +
     '<button class="btn" onclick="loadSlots()"' + (S.sel.length ? '' : ' disabled') + '>' + (S.sel.length ? '查看可預約時間（醫師約 ' + tot + ' 分鐘' + (S.withIV && has('iv') ? '＋點滴' : '') + '）' : '請先選擇項目') + '</button>';
 }
 function total() { return S.sel.reduce(function (a, k) { var it = S.me.items.filter(function (i) { return i.key === k; })[0]; return a + (it ? it.min : 0); }, 0); }
