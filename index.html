@@ -48,7 +48,7 @@
 <script>
 var LIFF_ID = '2013086256-R2lkzMgR';
 var API_URL = 'https://script.google.com/macros/s/AKfycbyx9lEb5bGAmXKeX4OMc_q0kZQqG6xqCUMveMyeBkUVmZFTQMpH6k1FCV64jnBjUK-A/exec';
-var S = { view: 'loading', me: null, sel: [], withIV: false, slots: null, pick: null, replace: null, busy: '', err: '', done: '', more: false };
+var S = { view: 'loading', me: null, sel: [], withIV: false, slots: null, pick: null, replace: null, confirmOld: false, busy: '', err: '', done: '', more: false };
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -101,14 +101,14 @@ function vHome() {
   }).join('') : '<div class="sub">目前沒有線上預約</div>';
   return '<h1>' + esc(m.profile.name) + ' 您好</h1>' +
     (S.done ? '<div class="msg ok">' + esc(S.done) + '</div>' : '') +
-    '<button class="btn" onclick="startNew()" style="margin-bottom:12px">＋ 預約陳怡誠醫師</button>' +
+    '<button class="btn" onclick="startNew()" style="margin-bottom:12px">＋ 新增預約</button>' +
     '<div class="card"><h2>我的線上預約</h2>' + list + '</div>' +
     '<div class="sub">・可預約未來 ' + m.days + ' 天內的時段。<br>・取消或改時間請在預約日前一天以前操作；當天請直接回覆 LINE。<br>・在櫃台或電話約的預約不會顯示在這裡。</div>';
 }
-function startNew() { S.replace = null; S.sel = []; S.withIV = false; S.done = ''; S.err = ''; S.view = 'items'; render(); window.scrollTo(0, 0); }
+function startNew() { S.replace = null; S.sel = []; S.withIV = false; S.confirmOld = false; S.done = ''; S.err = ''; S.view = 'items'; render(); window.scrollTo(0, 0); }
 function startChange(id) {
   var b = S.me.bookings.filter(function (x) { return x.id === id; })[0]; if (!b) return;
-  S.replace = b; S.sel = b.items.slice(); S.withIV = b.withIV; S.done = ''; S.err = ''; loadSlots();
+  S.replace = b; S.sel = b.items.slice(); S.withIV = b.withIV; S.confirmOld = true; S.done = ''; S.err = ''; loadSlots();
 }
 function doCancel(id) {
   var b = S.me.bookings.filter(function (x) { return x.id === id; })[0];
@@ -118,37 +118,60 @@ function doCancel(id) {
 }
 
 // ---------- 選項目 ----------
+// 客人只選「想做什麼」，醫師由系統依項目安排（頭皮雷射不顯示執行者）
+var SECTIONS = [
+  { group: 'new', title: '第一次來診所' },
+  { group: 'visit', title: '回診、看報告、打點滴', note: '可以複選，時間會相加' },
+  { group: 'video', title: '視訊回診' },
+  { group: 'prp', title: 'PRP 療程' },
+  { group: 'wt', title: '減重、功能醫學調理' },
+  { group: 'laser', title: '頭皮雷射' }
+];
+function selItem() { var k = S.sel[0]; return S.me.items.filter(function (i) { return i.key === k; })[0]; }
 function vItems() {
   var its = S.me.items, has = function (k) { return S.sel.indexOf(k) >= 0; };
   var opt = function (it) {
     return '<label class="opt' + (has(it.key) ? ' on' : '') + '"><input type="checkbox"' + (has(it.key) ? ' checked' : '') + ' onchange="toggle(\'' + it.key + '\')">' +
       '<span>' + esc(it.label) + '<br><span class="min">約 ' + it.min + ' 分鐘</span></span></label>';
   };
-  var g = function (name) { return its.filter(function (i) { return i.group === name; }).map(opt).join(''); };
   var iv = has('iv') ? '<label class="opt' + (S.withIV ? ' on' : '') + '" style="margin-left:24px"><input type="checkbox"' + (S.withIV ? ' checked' : '') + ' onchange="S.withIV=this.checked;render()">' +
     '<span>看完接著打點滴<br><span class="min">約 ' + S.me.ivMin + ' 分鐘（已有處方或醫師當天開立）</span></span></label>' : '';
+  var cards = SECTIONS.map(function (sec) {
+    var list = its.filter(function (i) { return i.group === sec.group; });
+    if (!list.length) return '';
+    var who = list[0].who ? '<div class="sub" style="margin-bottom:8px">由 ' + esc(list[0].who) + '為您看診' + (sec.note ? '，' + esc(sec.note) : '') + '</div>'
+      : (sec.note ? '<div class="sub" style="margin-bottom:8px">' + esc(sec.note) + '</div>' : '');
+    return '<div class="card"><h2>' + esc(sec.title) + '</h2>' + who + list.map(function (it) { return opt(it) + (it.key === 'iv' ? iv : ''); }).join('') + '</div>';
+  }).join('');
+  // PRP、減重、雷射：限已初診過的客人
+  var it0 = selItem(), need = it0 && it0.old, ok = !need || S.confirmOld, chk = '';
+  if (need) {
+    chk = '<div class="card"><label class="opt' + (S.confirmOld ? ' on' : '') + '" style="margin:0"><input type="checkbox"' + (S.confirmOld ? ' checked' : '') + ' onchange="S.confirmOld=this.checked;render()">' +
+      '<span>' + (it0.old === 'report' ? '我已經在本診所抽過血、拿到報告' : '我已經在本診所看過初診') + '</span></label>' +
+      (S.confirmOld ? '' : '<div class="sub" style="margin-top:8px">第一次來診所嗎？請先預約上面的「初診諮詢」，由陳怡誠醫師為您評估。</div>') + '</div>';
+  }
   var tot = total();
-  return '<button class="link" onclick="S.view=\'home\';S.err=\'\';render()">← 返回</button><h1>選擇預約項目</h1>' +
-    '<div class="card"><h2>第一次來診所</h2>' + g('new') + '</div>' +
-    '<div class="card"><h2>到診所看診</h2><div class="sub" style="margin-bottom:8px">可以複選，時間會相加</div>' + its.filter(function (i) { return i.group === 'visit'; }).map(function (it) { return opt(it) + (it.key === 'iv' ? iv : ''); }).join('') + '</div>' +
-    '<div class="card"><h2>視訊</h2>' + g('video') + '</div>' +
-    '<button class="btn" onclick="loadSlots()"' + (S.sel.length ? '' : ' disabled') + '>' + (S.sel.length ? '查看可預約時間（醫師約 ' + tot + ' 分鐘' + (S.withIV && has('iv') ? '＋點滴' : '') + '）' : '請先選擇項目') + '</button>';
+  return '<button class="link" onclick="S.view=\'home\';S.err=\'\';render()">← 返回</button><h1>您想預約什麼？</h1>' +
+    '<div class="sub" style="margin-bottom:12px">選好項目，系統會幫您安排合適的醫師與時段。</div>' + cards + chk +
+    '<button class="btn" onclick="loadSlots()"' + (S.sel.length && ok ? '' : ' disabled') + '>' +
+    (!S.sel.length ? '請先選擇項目' : !ok ? '請先確認上面的勾選' : '查看可預約時間（約 ' + tot + ' 分鐘' + (S.withIV && has('iv') ? '＋點滴' : '') + '）') + '</button>';
 }
 function total() { return S.sel.reduce(function (a, k) { var it = S.me.items.filter(function (i) { return i.key === k; })[0]; return a + (it ? it.min : 0); }, 0); }
 function toggle(k) {
   var it = S.me.items.filter(function (i) { return i.key === k; })[0];
   var on = S.sel.indexOf(k) >= 0;
   if (on) S.sel = S.sel.filter(function (x) { return x !== k; });
-  else if (it.group !== 'visit') S.sel = [k];   // 視訊、初診單獨預約
+  else if (it.group !== 'visit') S.sel = [k];   // 視訊、初診、PRP、減重、雷射單獨預約
   else S.sel = S.sel.filter(function (x) { var i = S.me.items.filter(function (y) { return y.key === x; })[0]; return i.group === 'visit'; }).concat(k);
   if (S.sel.indexOf('iv') < 0) S.withIV = false;
+  S.confirmOld = false;
   render();
 }
 
 // ---------- 選時間 ----------
 function loadSlots(keepErr) {
   S.err = keepErr || ''; S.busy = '正在查詢可預約的時間…'; S.more = false; render(); window.scrollTo(0, 0);
-  api('slots', { items: S.sel, withIV: S.withIV, replaceId: S.replace ? S.replace.id : '' })
+  api('slots', { items: S.sel, withIV: S.withIV, confirmOld: S.confirmOld, replaceId: S.replace ? S.replace.id : '' })
     .then(function (j) { S.slots = j; S.busy = ''; S.view = 'slots'; render(); }).catch(fail);
 }
 function vSlots() {
@@ -159,17 +182,17 @@ function vSlots() {
   }).join('') : '<div class="msg warn">未來 ' + S.me.days + ' 天內沒有可以預約的時段了。請直接回覆 LINE，我們幫您安排。</div>';
   return '<button class="link" onclick="back()">← 重新選項目</button>' +
     '<h1>' + (S.replace ? '改時間' : '選擇時間') + '</h1>' +
-    '<div class="sum">' + esc(j.labels.join('、')) + '<br><span class="sub">醫師約 ' + j.dur + ' 分鐘' + (j.withIV ? '，接著打點滴約 ' + S.me.ivMin + ' 分鐘' : '') + '</span></div>' +
+    '<div class="sum">' + esc(j.labels.join('、')) + (j.who ? '<br>由 <b>' + esc(j.who) + '</b>為您看診' : '') + '<br><span class="sub">約 ' + j.dur + ' 分鐘' + (j.withIV ? '，接著打點滴約 ' + S.me.ivMin + ' 分鐘' : '') + '</span></div>' +
     (S.replace ? '<div class="msg warn">原本的 ' + esc(S.replace.label) + ' 會在改約成功後自動取消</div>' : '') +
     '<div class="card">' + body + (j.days.length > 7 && !S.more ? '<button class="btn ghost" onclick="S.more=true;render()">顯示更多日期</button>' : '') + '</div>';
 }
 function back() { S.view = S.replace ? 'home' : 'items'; S.replace = S.replace ? null : S.replace; S.err = ''; render(); }
 function choose(di, ti) {
   var d = (S.more ? S.slots.days : S.slots.days.slice(0, 7))[di], t = d.times[ti];
-  var txt = d.label + ' ' + t + '\n' + S.slots.labels.join('、');
+  var txt = d.label + ' ' + t + '\n' + S.slots.labels.join('、') + (S.slots.who ? '\n' + S.slots.who : '');
   if (!confirm((S.replace ? '改約到：\n' : '確定預約：\n') + txt)) return;
   S.err = ''; S.busy = '預約中…'; render();
-  api('book', { items: S.sel, withIV: S.withIV, date: d.date, time: t, replaceId: S.replace ? S.replace.id : '' })
+  api('book', { items: S.sel, withIV: S.withIV, confirmOld: S.confirmOld, date: d.date, time: t, replaceId: S.replace ? S.replace.id : '' })
     .then(function (j) { S.me.bookings = j.bookings; S.busy = ''; S.done = j.message; S.replace = null; S.view = 'done'; render(); window.scrollTo(0, 0); })
     .catch(function (e) { var m = (e && e.message) || String(e); if (/約走/.test(m)) loadSlots(m); else fail(e); });
 }
