@@ -118,14 +118,14 @@ function doCancel(id) {
 }
 
 // ---------- 選項目 ----------
-// 客人只選「想做什麼」，醫師由系統依項目安排（頭皮雷射不顯示執行者）
+// 客人只選「想做什麼」，醫師與人力由系統依項目安排（頭皮療程不顯示執行者）
 var SECTIONS = [
   { group: 'new', title: '第一次來診所' },
   { group: 'visit', title: '回診、看報告、打點滴', note: '可以複選，時間會相加' },
   { group: 'video', title: '視訊回診' },
   { group: 'prp', title: 'PRP 療程' },
   { group: 'wt', title: '減重、功能醫學調理' },
-  { group: 'laser', title: '頭皮雷射' }
+  { group: 'scalp', title: '頭皮療程', note: '一次選一項' }
 ];
 function selItem() { var k = S.sel[0]; return S.me.items.filter(function (i) { return i.key === k; })[0]; }
 function vItems() {
@@ -161,7 +161,7 @@ function toggle(k) {
   var it = S.me.items.filter(function (i) { return i.key === k; })[0];
   var on = S.sel.indexOf(k) >= 0;
   if (on) S.sel = S.sel.filter(function (x) { return x !== k; });
-  else if (it.group !== 'visit') S.sel = [k];   // 視訊、初診、PRP、減重、雷射單獨預約
+  else if (it.group !== 'visit') S.sel = [k];   // 視訊、初診、PRP、減重、頭皮療程單獨預約
   else S.sel = S.sel.filter(function (x) { var i = S.me.items.filter(function (y) { return y.key === x; })[0]; return i.group === 'visit'; }).concat(k);
   if (S.sel.indexOf('iv') < 0) S.withIV = false;
   S.confirmOld = false;
